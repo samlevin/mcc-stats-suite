@@ -64,6 +64,7 @@ export interface EmailGamertagCsvsConfiguration {
 const defaultDependencies = (
   tableName: string,
   namespace: string,
+  configurationSetName: string,
 ): EmailGamertagCsvsDependencies => ({
   async listKeys(bucket, prefix) {
     const keys: string[] = [];
@@ -116,6 +117,7 @@ const defaultDependencies = (
     const { MessageId } = await ses.send(
       new SendEmailCommand({
         FromEmailAddress: email.from,
+        ConfigurationSetName: configurationSetName,
         Destination: { ToAddresses: email.to },
         Content: { Raw: { Data: email.raw } },
       }),
@@ -131,6 +133,7 @@ export async function handler(
   const environment = {
     bucket: process.env.EVIDENCE_BUCKET,
     fromDomain: process.env.EMAIL_FROM_DOMAIN,
+    configurationSetName: process.env.EMAIL_CONFIGURATION_SET,
     tableName: process.env.RECIPIENTS_TABLE,
     namespace: process.env.RECIPIENTS_NAMESPACE,
   };
@@ -140,14 +143,12 @@ export async function handler(
     error.name = 'EmailConfigurationError';
     throw error;
   }
-  const { bucket, fromDomain, tableName, namespace } = environment as Record<
-    keyof typeof environment,
-    string
-  >;
+  const { bucket, fromDomain, tableName, namespace, configurationSetName } =
+    environment as Record<keyof typeof environment, string>;
   return emailGamertagCsvs(
     event,
     { bucket, fromDomain },
-    defaultDependencies(tableName, namespace),
+    defaultDependencies(tableName, namespace, configurationSetName),
   );
 }
 

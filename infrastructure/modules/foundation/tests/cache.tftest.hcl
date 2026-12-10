@@ -39,6 +39,11 @@ override_data {
   }
 }
 
+override_data {
+  target = data.aws_sesv2_email_identity.reply_sender
+  values = { configuration_set_name = "production-replies" }
+}
+
 variables {
   email_alias  = "example-alias"
   email_domain = "mail.example.com"

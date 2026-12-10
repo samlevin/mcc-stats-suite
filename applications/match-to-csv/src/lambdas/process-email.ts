@@ -206,6 +206,7 @@ const defaultDependencies: ProcessEmailDependencies = {
     await ses.send(
       new SendEmailCommand({
         FromEmailAddress: message.from,
+        ConfigurationSetName: requiredEnvironment('EMAIL_CONFIGURATION_SET'),
         Destination: { ToAddresses: message.to },
         Content: {
           Simple: {
