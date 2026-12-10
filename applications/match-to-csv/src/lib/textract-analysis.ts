@@ -34,6 +34,8 @@ export function toLiteBlock(block: Block): TextractBlockLite {
     Geometry: block.Geometry
       ? {
           BoundingBox: {
+            Left: block.Geometry.BoundingBox?.Left,
+            Width: block.Geometry.BoundingBox?.Width,
             Top: block.Geometry.BoundingBox?.Top,
             Height: block.Geometry.BoundingBox?.Height,
           },

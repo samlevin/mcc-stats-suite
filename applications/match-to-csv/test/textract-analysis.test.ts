@@ -90,7 +90,9 @@ test('toLiteBlock keeps the fields the parser reads', () => {
       Confidence: 99,
       RowIndex: 2,
       ColumnIndex: 1,
-      Geometry: { BoundingBox: { Top: 0.1, Height: 0.2 } },
+      Geometry: {
+        BoundingBox: { Top: 0.1, Height: 0.2, Left: 0.3, Width: 0.4 },
+      },
       Relationships: [{ Type: 'CHILD', Ids: ['word'] }],
     },
   );
