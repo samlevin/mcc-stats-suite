@@ -39,11 +39,28 @@ Set `create_terrateam_role = true` in each account's `bootstrap.auto.tfvars` and
 - `PowerUserAccess`;
 - an inline grant to manage only the `mcc-stats-suite-<environment>-github-turbo-cache` role (plus `mcc-stats-suite-dev-github-turbo-cache-read` in dev), with the `mcc-stats-suite-workload-boundary` permissions boundary;
 - in dev only, an inline grant to manage the `CDKToolkitLocal` stack and the IAM resources it creates, scoped by name to roles named `cdk-mcclocal1-*` and policies named `mcc-stats-suite-local-*`; and
-- a trust policy that accepts GitHub OIDC tokens only from this repository, the `terrateam_workflow_path` workflow (`.github/workflows/terrateam.yml` by default), and the `terrateam-action[bot]` actor.
+- a trust policy that accepts GitHub OIDC tokens only from this repository, the `terrateam_workflow_path` workflow (`.github/workflows/terrateam.yml` by default), and the `stategraph[bot]` actor.
 
 GitHub needs no role ARN: the committed configuration builds `arn:aws:iam::<account>:role/mcc-stats-suite-<environment>-terrateam` from the account ID, the same name `tofu output -raw terrateam_role_arn` reports. Apply bootstrap changes before any foundation change that depends on them; the Terrateam role cannot create the Turbo cache role until the bootstrap grants it.
 
 Treat any change to the Terrateam workflow, the Terrateam configuration, or `infrastructure/modules/bootstrap` as a change to cloud access. Replace `PowerUserAccess` with project-specific permissions before letting many people apply infrastructure.
+
+### Update the App trust
+
+The supported Terrateam GitHub App identity is `stategraph[bot]`. Both the bootstrap OIDC actor condition and the infrastructure merge gate require that exact identity. The gate also requires the publisher's GitHub account type to be `Bot`.
+
+Before an approved bootstrap rollout, inspect the deployed trust in each account from its administrator session:
+
+```console
+aws sts get-caller-identity --profile "$AWS_PROFILE"
+aws iam get-role --profile "$AWS_PROFILE" --role-name mcc-stats-suite-dev-terrateam --query 'Role.AssumeRolePolicyDocument'
+```
+
+Stop unless STS reports the intended account. Use `mcc-stats-suite-prod-terrateam` in prod. Compare the deployed policy with the bootstrap source, including its OIDC provider, `sts.amazonaws.com` audience, repository subject, workflow reference, and exact `stategraph[bot]` actor. Keep account IDs and policy output private.
+
+Roll out the trust through [Update bootstrap later](10-bootstrap-accounts.md#update-bootstrap-later), with separate approval for the plans and applies, dev first and then prod. Review each saved plan for the Terrateam role's assume-role policy change and investigate any unrelated change before applying. Bootstrap stays outside Terrateam because its role cannot rewrite its own trust. Read back both role policies after applying. Merging the source change alone does not update AWS trust.
+
+After the approved rollout, verify OIDC in each environment with separately authorized Terrateam plans. Use a dev-only foundation pull request and comment `terrateam plan dev and foundation`. Use a separate prod-only foundation pull request and comment `terrateam plan prod and foundation`, so verification needs no dev apply to unlock prod planning. Confirm each run's actor is `stategraph[bot]` and its `oidc` step succeeds before OpenTofu runs. Record both run URLs and results, including any later plan failure. These checks require no apply. Test fixtures cover aggregate and per-root apply status recognition without applying an unrelated pull request.
 
 ## Configure GitHub
 
@@ -73,7 +90,7 @@ The gate matches changed paths, including both sides of renames, against the uni
 | Pull request contents | Required gate result |
 | --- | --- |
 | Release manifests, changelogs, lockfile, package versions, docs, or application code with no managed root changes | Success without contacting Terrateam or requiring any apply status |
-| Managed root, mapped module, root input revision, or local CDK template/policy | Pending until the current head has successful aggregate `terrateam apply` and per-root `terrateam apply: <root> default` statuses from `terrateam-action[bot]` |
+| Managed root, mapped module, root input revision, or local CDK template/policy | Pending until the current head has successful aggregate `terrateam apply` and per-root `terrateam apply: <root> default` statuses from `stategraph[bot]` |
 | Managed infrastructure on the excluded Release Please branch | Blocked until moved to a normally evaluated branch and applied |
 
 A partial apply, absent apply, failed retry, forged status, or success on an older commit cannot satisfy the gate. Terrateam retains explicit comment approval, dev-before-prod dependencies, access control, and apply locks. Its apply prerequisites ignore only this gate and its evaluator job, so applies can finish while the merge gate waits. Other CI checks and merge-conflict checks remain apply prerequisites. See [Terrateam apply requirements](https://stategraph.com/docs/orchestration/configuration#apply-requirements) for the `status_checks.ignore_matching` setting.
