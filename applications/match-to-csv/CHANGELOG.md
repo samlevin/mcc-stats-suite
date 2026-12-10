@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.2](https://github.com/samlevin/mcc-stats-suite/compare/match-to-csv-v3.4.1...match-to-csv-v3.4.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **match-to-csv:** exclude separate A prompts from death counts ([#525](https://github.com/samlevin/mcc-stats-suite/issues/525)) ([9d63337](https://github.com/samlevin/mcc-stats-suite/commit/9d63337bfa92c66d7998a6bb370f14055a598d66))
+
 ## [3.4.1](https://github.com/samlevin/mcc-stats-suite/compare/match-to-csv-v3.4.0...match-to-csv-v3.4.1) (2026-10-23)
 
 
