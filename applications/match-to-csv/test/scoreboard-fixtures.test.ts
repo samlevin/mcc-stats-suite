@@ -11,6 +11,7 @@ import type {
   RosterEntry,
 } from '@mcc/contracts';
 import { runExtraction } from '../src/lambdas/extract-text';
+import { rowsToCsv, rowsToGamertagCsv } from '../src/lib/csv';
 import {
   processScoreboardImage,
   type TextractBlockLite,
@@ -144,6 +145,8 @@ interface ExtractedFixture {
   result: ExtractTextOutput;
   parserRows: CsvRow[];
   observedTexts: string[];
+  cells: { observedText: string; validation: { flags: { code: string }[] } }[];
+  rawResponse: unknown;
   manifest: { versions: Record<string, string> };
   completion: {
     metrics: {
@@ -211,12 +214,14 @@ async function extractFixture(
     writes.find((write) => write.key.endsWith(suffix))?.value;
   const observations = written('/normalized/observations.json') as {
     parser: { rows: CsvRow[] };
-    cells: { observedText: string }[];
+    cells: ExtractedFixture['cells'];
   };
   return {
     result,
     parserRows: observations.parser.rows,
     observedTexts: observations.cells.map((cell) => cell.observedText),
+    cells: observations.cells,
+    rawResponse: written('/textract/raw-response.json'),
     manifest: written('/manifest.json') as ExtractedFixture['manifest'],
     completion: written('/completion.json') as ExtractedFixture['completion'],
   };
@@ -373,3 +378,80 @@ test('roster resolution: PIayer05 is ambiguous without Player05 on the roster', 
   assert.equal(row?.playerResolution?.gamertag, null);
   assert.equal(row?.playerResolution?.keyDistance, 1);
 });
+
+test('separate Deaths prompt stays in evidence and exports as 16 in both CSV formats', async () => {
+  const fixture = readFixture('separate-deaths-prompt.fixture.json');
+  const before = structuredClone(fixture.blocks);
+  const run = await extractFixture(fixture, []);
+  assert.deepEqual(fixture.blocks, before);
+  assert.deepEqual(run.rawResponse, { $metadata: {}, Blocks: before });
+  const row = run.result.rows.find((item) => item.player === 'BlueGuy');
+  assert.ok(row);
+  assert.equal(row.deaths, '16');
+  assert.equal(
+    rowsToCsv([row]),
+    '"Team","Player","Score","Kills","Assists","Deaths","Win","Loss","PlayerMatch"\n' +
+      '"Blue","BlueGuy","10","10","3","16","0","1",""\n',
+  );
+  assert.equal(rowsToGamertagCsv('2026-01-01', [row]), '1/1/2026,10,3,16,,1\n');
+  const cell = run.cells.find((item) => item.observedText === '16 A');
+  assert.ok(cell);
+  assert.ok(
+    cell.validation.flags.some((flag) => flag.code === 'INVALID_INTEGER'),
+  );
+});
+
+for (const scenario of [
+  'nearby',
+  'overlapping',
+  'left',
+  'different row',
+  'missing geometry',
+  'attached',
+  'other letter',
+  'two numbers',
+  'extra word',
+]) {
+  test(`ambiguous Deaths text stays as read: ${scenario}`, async () => {
+    const fixture = readFixture('separate-deaths-prompt.fixture.json');
+    const number = fixture.blocks.find(
+      (block) => block.Id === 'w-blue-deaths',
+    )!;
+    const prompt = fixture.blocks.find((block) => block.Id === 'w-button-a')!;
+    const cell = fixture.blocks.find((block) => block.Id === 'c-b-deaths')!;
+    const box = prompt.Geometry!.BoundingBox!;
+    let expected = '16 A';
+    if (scenario === 'nearby') box.Left = 0.965;
+    if (scenario === 'overlapping') box.Left = 0.96;
+    if (scenario === 'left') box.Left = 0.93;
+    if (scenario === 'different row') box.Top = 0.5;
+    if (scenario === 'missing geometry') delete number.Geometry;
+    if (scenario === 'attached') {
+      number.Text = expected = '16A';
+      cell.Relationships![0].Ids = ['w-blue-deaths'];
+    }
+    if (scenario === 'other letter') {
+      prompt.Text = 'Q';
+      expected = '16 Q';
+    }
+    if (scenario === 'two numbers') {
+      prompt.Text = '4';
+      expected = '16 4';
+    }
+    if (scenario === 'extra word') {
+      fixture.blocks.push({ Id: 'extra', BlockType: 'WORD', Text: '4' });
+      cell.Relationships![0].Ids!.push('extra');
+      expected = '16 A 4';
+    }
+    const run = await extractFixture(fixture, []);
+    assert.equal(
+      run.result.rows.find((row) => row.player === 'BlueGuy')?.deaths,
+      expected,
+    );
+    assert.ok(
+      run.cells
+        .find((item) => item.observedText === expected)
+        ?.validation.flags.some((flag) => flag.code === 'INVALID_INTEGER'),
+    );
+  });
+}

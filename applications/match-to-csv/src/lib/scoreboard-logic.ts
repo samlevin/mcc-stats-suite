@@ -36,6 +36,8 @@ export interface TextractRelationship {
 }
 
 export interface TextractGeometryBox {
+  Left?: number; // normalized 0–1
+  Width?: number; // normalized 0–1
   Top?: number; // normalized 0–1
   Height?: number; // normalized 0–1
 }
@@ -142,6 +144,7 @@ interface PlayerRow {
  * One WORD child of a cell.
  */
 interface CellWord {
+  box?: TextractGeometryBox;
   text: string;
   confidence?: number;
 }
@@ -294,7 +297,9 @@ export function processScoreboardImage(
     if (colMapping.score) pr.score = row.get(colMapping.score) ?? '';
     if (colMapping.kills) pr.kills = row.get(colMapping.kills) ?? '';
     if (colMapping.assists) pr.assists = row.get(colMapping.assists) ?? '';
-    if (colMapping.deaths) pr.deaths = row.get(colMapping.deaths) ?? '';
+    if (colMapping.deaths) {
+      pr.deaths = deathsText(wordsByRow.get(r)!.get(colMapping.deaths) ?? []);
+    }
 
     // Skip rows that clearly aren't player stats (no numeric score or kills).
     if (!isProbablyNumeric(pr.score) && !isProbablyNumeric(pr.kills)) {
@@ -368,7 +373,11 @@ function getCellWords(
       const child = blockMap.get(id);
       if (!child) continue;
       if (child.BlockType === 'WORD' && child.Text) {
-        words.push({ text: child.Text, confidence: child.Confidence });
+        words.push({
+          text: child.Text,
+          confidence: child.Confidence,
+          box: child.Geometry?.BoundingBox,
+        });
       }
     }
   }
@@ -383,6 +392,40 @@ function joinWords(words: CellWord[]): string {
     .map((word) => word.text)
     .join(' ')
     .trim();
+}
+
+/**
+ * A separate A prompt to the right of Deaths is UI, not part of the count.
+ * Require a full word-height gap and vertical overlap so ambiguous text stays
+ * as read. Missing geometry never authorizes removing a word.
+ */
+function deathsText(words: CellWord[]): string {
+  if (words.length !== 2) return joinWords(words);
+  const number = words.find((word) => /^\d+$/.test(word.text));
+  const prompt = words.find((word) => word.text === 'A');
+  const countBox = number?.box;
+  const promptBox = prompt?.box;
+  if (
+    !number ||
+    !countBox ||
+    !promptBox ||
+    countBox.Left === undefined ||
+    countBox.Width === undefined ||
+    countBox.Top === undefined ||
+    !countBox.Height ||
+    promptBox.Left === undefined ||
+    promptBox.Top === undefined ||
+    !promptBox.Height
+  ) {
+    return joinWords(words);
+  }
+  const gap = promptBox.Left - (countBox.Left + countBox.Width);
+  const overlap =
+    Math.min(countBox.Top + countBox.Height, promptBox.Top + promptBox.Height) -
+    Math.max(countBox.Top, promptBox.Top);
+  return gap >= Math.max(countBox.Height, promptBox.Height) && overlap > 0
+    ? number.text
+    : joinWords(words);
 }
 
 /**
