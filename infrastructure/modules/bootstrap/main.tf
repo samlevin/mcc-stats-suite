@@ -206,7 +206,7 @@ data "aws_iam_policy_document" "terrateam_assume_role" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:actor"
-      values   = ["terrateam-action[bot]"]
+      values   = ["stategraph[bot]"]
     }
   }
 }

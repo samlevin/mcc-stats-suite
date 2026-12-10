@@ -16,7 +16,7 @@ const config = parse(
 const dev = 'infrastructure/dev/foundation';
 const prod = 'infrastructure/prod/foundation';
 const local = 'infrastructure/dev/local-cdk';
-const bot = { login: 'terrateam-action[bot]', type: 'Bot' };
+const bot = { login: 'stategraph[bot]', type: 'Bot' };
 const success = (context) => ({ context, state: 'success', creator: bot });
 const applies = (roots) =>
   [
@@ -126,6 +126,29 @@ test('managed infrastructure requires aggregate and every applicable root apply 
     ).state,
     'pending',
   );
+});
+
+test('aggregate and each root reject other publishers and non-bot accounts', () => {
+  const statuses = applies([dev, prod]);
+  for (const creator of [
+    { login: 'terrateam-action[bot]', type: 'Bot' },
+    { login: 'other-app[bot]', type: 'Bot' },
+    { login: 'stategraph[bot]', type: 'User' },
+    null,
+  ]) {
+    for (const rejected of statuses) {
+      assert.equal(
+        applyResult(
+          [dev, prod],
+          statuses.map((status) =>
+            status === rejected ? { ...status, creator } : status,
+          ),
+        ).state,
+        'pending',
+        `${rejected.context}: ${creator?.login ?? 'missing creator'}`,
+      );
+    }
+  }
 });
 
 function harness({
