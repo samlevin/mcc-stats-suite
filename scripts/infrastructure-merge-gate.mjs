@@ -93,7 +93,7 @@ export function applyResult(roots, statuses) {
     const status = latest.get(context);
     if (
       !status ||
-      status.creator?.login !== 'terrateam-action[bot]' ||
+      status.creator?.login !== 'stategraph[bot]' ||
       status.creator?.type !== 'Bot' ||
       status.state !== 'success'
     )
