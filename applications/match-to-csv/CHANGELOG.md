@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.3](https://github.com/samlevin/mcc-stats-suite/compare/match-to-csv-v3.4.2...match-to-csv-v3.4.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **match-to-csv:** authorize SES reply configuration sets ([#529](https://github.com/samlevin/mcc-stats-suite/issues/529)) ([7d7cffd](https://github.com/samlevin/mcc-stats-suite/commit/7d7cffde941d4004398af6db0a463a1b1367852b))
+
 ## [3.4.2](https://github.com/samlevin/mcc-stats-suite/compare/match-to-csv-v3.4.1...match-to-csv-v3.4.2) (2026-12-10)
 
 

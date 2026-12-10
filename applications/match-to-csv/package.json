@@ -1,7 +1,7 @@
 {
   "name": "@mcc/match-to-csv",
   "private": true,
-  "version": "3.4.2",
+  "version": "3.4.3",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
