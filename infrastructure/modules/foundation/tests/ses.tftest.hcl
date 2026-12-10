@@ -39,6 +39,11 @@ override_data {
   }
 }
 
+override_data {
+  target = data.aws_sesv2_email_identity.reply_sender
+  values = { configuration_set_name = "production-replies" }
+}
+
 variables {
   email_alias  = "example-alias"
   email_domain = "mail.example.com"
@@ -299,4 +304,52 @@ run "warn_when_published_alias_changes" {
     }
   }
   expect_failures = [check.shared_address_unchanged]
+}
+
+run "dev_reply_configuration_set" {
+  command = plan
+  plan_options { refresh = false }
+  module { source = "../../modules/foundation" }
+  variables { environment = "dev" }
+
+  assert {
+    condition = (
+      length(data.aws_sesv2_email_identity.reply_sender) == 0 &&
+      aws_sesv2_configuration_set.replies[0].configuration_set_name == "mcc-replies-dev" &&
+      one(aws_sesv2_configuration_set.replies[0].sending_options).sending_enabled &&
+      one(aws_sesv2_configuration_set.replies[0].reputation_options).reputation_metrics_enabled &&
+      aws_ssm_parameter.email_configuration_set_name.name == "/mcc/dev/match-to-csv/email-configuration-set-name" &&
+      aws_ssm_parameter.email_configuration_set_name.value == aws_sesv2_configuration_set.replies[0].configuration_set_name
+    )
+    error_message = "Dev must publish an enabled reply set with reputation metrics for the shared send path."
+  }
+}
+
+run "prod_reply_configuration_set" {
+  command = plan
+  plan_options { refresh = false }
+  module { source = "../../modules/foundation" }
+  variables { environment = "prod" }
+
+  assert {
+    condition = (
+      length(aws_sesv2_configuration_set.replies) == 0 &&
+      data.aws_sesv2_email_identity.reply_sender[0].email_identity == var.email_domain &&
+      aws_ssm_parameter.email_configuration_set_name.name == "/mcc/prod/match-to-csv/email-configuration-set-name" &&
+      aws_ssm_parameter.email_configuration_set_name.value == "production-replies"
+    )
+    error_message = "Prod must publish the existing identity default without managing or replacing its configuration set."
+  }
+}
+
+run "reject_prod_sender_without_default_set" {
+  command = plan
+  plan_options { refresh = false }
+  module { source = "../../modules/foundation" }
+  variables { environment = "prod" }
+  override_data {
+    target = data.aws_sesv2_email_identity.reply_sender
+    values = { configuration_set_name = "" }
+  }
+  expect_failures = [aws_ssm_parameter.email_configuration_set_name]
 }

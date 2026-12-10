@@ -12,6 +12,7 @@ Pick one workload Region that supports SES email receiving, and use it everywher
 
 1. Create an SES domain identity for it and finish DNS verification. The identity must show `Success`.
 2. Publish `MX 10 inbound-smtp.<region>.amazonaws.com` for the domain.
+3. In prod, assign a default sending configuration set to the domain identity. Keep an existing set and its delivery and event settings. For a new account, create one with sending and reputation metrics enabled, default delivery options, and no event destinations. Dev's foundation creates the equivalent reply set. See [Outbound reply configuration sets](40-change-foundation.md#outbound-reply-configuration-sets) for the shared send path and verification.
 
 The foundation makes its own receipt rule set, `mcc-inbound-<environment>`, the account's active rule set. Any other active rule set in that Region stops receiving mail. Every deployment checks the identity, the MX record, and the active rule set, and fails if one is missing.
 

@@ -1,6 +1,6 @@
 # Apply and change the foundation
 
-The foundation roots, `infrastructure/dev/foundation` and `infrastructure/prod/foundation`, hold KMS keys, durable storage, the gamertag roster and CSV recipient tables, the SES receipt rule set, the Turbo cache bucket and role, and the SSM parameters that applications read. They are ordinary OpenTofu roots. Apply them by hand from an administrator session, or from any infrastructure CI/CD system that can run OpenTofu with AWS credentials for the target account. The commands below are the manual path; a CI/CD system runs the same `init`, `plan`, and `apply` steps with the same inputs. The merged commit is the foundation version; there is no separate release ID.
+The foundation roots, `infrastructure/dev/foundation` and `infrastructure/prod/foundation`, hold KMS keys, durable storage, the gamertag roster and CSV recipient tables, the SES receipt rule set and dev reply configuration set, the Turbo cache bucket and role, and the SSM parameters that applications read. They are ordinary OpenTofu roots. Apply them by hand from an administrator session, or from any infrastructure CI/CD system that can run OpenTofu with AWS credentials for the target account. The commands below are the manual path; a CI/CD system runs the same `init`, `plan`, and `apply` steps with the same inputs. The merged commit is the foundation version; there is no separate release ID.
 
 Whatever runs OpenTofu, keep these rules:
 
@@ -23,7 +23,7 @@ Each root's ignored `.envrc`, created from the `.envrc.example` in that director
 | `force_destroy` | variable default | `true` in dev, `false` in prod. |
 | `cache_service_role_arns` | optional | Extra same-account roles allowed to use the Turbo cache bucket. Defaults to none. |
 
-The identity that applies the foundation needs to manage KMS, S3, DynamoDB tables, SES receipt rules, SSM parameters, and the `mcc-stats-suite-<environment>-github-turbo-cache` IAM role (plus `mcc-stats-suite-dev-github-turbo-cache-read` in dev) with the `mcc-stats-suite-workload-boundary` permissions boundary, plus read and write access to the state bucket. The administrator permission sets from [prerequisites](00-prerequisites.md) are enough. For a CI/CD identity, see [CI roles for the foundation](10-bootstrap-accounts.md#ci-roles-for-the-foundation). To use Terrateam, as the upstream repository does, follow [Apply the foundation with Terrateam](70-optional-terrateam.md).
+The identity that applies the foundation needs to manage KMS, S3, DynamoDB tables, SES receipt rules and configuration sets, SSM parameters, and the `mcc-stats-suite-<environment>-github-turbo-cache` IAM role (plus `mcc-stats-suite-dev-github-turbo-cache-read` in dev) with the `mcc-stats-suite-workload-boundary` permissions boundary, plus read and write access to the state bucket. The administrator permission sets from [prerequisites](00-prerequisites.md) are enough. For a CI/CD identity, see [CI roles for the foundation](10-bootstrap-accounts.md#ci-roles-for-the-foundation). To use Terrateam, as the upstream repository does, follow [Apply the foundation with Terrateam](70-optional-terrateam.md).
 
 ## Apply dev
 
@@ -78,6 +78,18 @@ Apply from the pull request before merging, or from `main` right after merging. 
 If initialization reports a missing backend or a plan proposes recreating the foundation, stop and follow [Recover and troubleshoot](60-recover-and-troubleshoot.md#a-plan-wants-to-create-resources-that-already-exist).
 
 Bootstrap changes are separate; see [Update bootstrap later](10-bootstrap-accounts.md#update-bootstrap-later).
+
+## Outbound reply configuration sets
+
+The foundation publishes `/mcc/<environment>/match-to-csv/email-configuration-set-name`. Both reply Lambdas use that parameter at deployment to select `ConfigurationSetName` explicitly and grant their own send action on exactly that set in the same account and Region. The match-date reply uses `ses:SendEmail`; CSV attachments use `ses:SendRawEmail`. Both retain the `ses:FromAddress` restriction and the identity grant needed for verified sandbox recipients. [AWS lists configuration sets as send resources](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ses.html).
+
+Dev's foundation owns `mcc-replies-dev`, with sending and reputation metrics enabled, the default delivery options, and no event destinations. Prod's foundation reads the sender domain identity's existing default set and publishes its name without taking ownership of the set, its delivery options, or its event destinations. This preserves production delivery and event settings. A prod sender without a default set fails the foundation plan. If that default changes, apply the foundation and redeploy the application so the explicit selection and grant change together.
+
+The environments keep separate accounts, Regions as configured, domains, sender allowlists, and recipient lists. SES sandbox status and recipient verification remain account-specific. Dev smoke recipients must be verified while that account is in the sandbox. Ephemeral stacks share dev's configuration set but keep their own recipient namespace and From-domain restriction. None of these differences bypasses configuration-set authorization.
+
+Apply the foundation in dev then prod before deploying the application in either environment. Before applying, inspect prod's `get-configuration-set` and `get-configuration-set-event-destinations` output privately and compare it with the proposed dev configuration. Confirm prod has sending and reputation metrics enabled, default delivery options, and no custom event destinations to match dev. If production uses additional settings, mirror the relevant settings in dev before using it as the promotion smoke test. Keep configured domains and account identifiers out of published logs and PR comments.
+
+After deployment, verify each Lambda's `EMAIL_CONFIGURATION_SET` equals the SSM value and its role grants its send action on that exact set ARN, alongside identities and the From-address condition. Confirm the production identity still has the same default and the set's delivery and event settings are unchanged. With explicit approval for live mail, confirm the active recipient list privately, submit a controlled valid match in dev, and check that `export/csv-email.json` records `SENT` with a nonempty `sesMessageId`. Repeat in prod. For an eligible failed production execution, confirm that the failure is at `Email gamertag CSVs`, that no delivery record already reports a send, and that the current recipients are intended before redriving from that step. Otherwise use a fresh controlled submission. Never overwrite existing evidence. Also submit an allowlisted message with an invalid match date in each environment and confirm the match-date reply is accepted by SES. Record only environment, outcome, and message ID in the validation report, without addresses, configured domains, or account identifiers.
 
 ## Change an external input
 

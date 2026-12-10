@@ -309,6 +309,10 @@ export class MatchToCsvStack extends Stack {
       this,
       emailDomainParameter,
     );
+    const emailConfigurationSet = ssm.StringParameter.valueForStringParameter(
+      this,
+      `${prefix}/email-configuration-set-name`,
+    );
     // An ephemeral stack's receipt rule keeps the alias and domain from its
     // last deploy, so its process-email checks each message's recipient
     // against the values the foundation publishes when the message arrives.
@@ -324,6 +328,7 @@ export class MatchToCsvStack extends Stack {
         EVIDENCE_BUCKET: evidenceBucket.bucketName,
         SENDER_ALLOWLIST_PARAMETER: senderAllowlistParameter,
         REPLY_FROM_DOMAIN: emailDomain,
+        EMAIL_CONFIGURATION_SET: emailConfigurationSet,
         ...(deployment.ephemeral
           ? {
               EMAIL_ALIAS_PARAMETER: emailAliasParameter,
@@ -374,6 +379,7 @@ export class MatchToCsvStack extends Stack {
         ...lambdaEnvironment,
         EVIDENCE_BUCKET: evidenceBucket.bucketName,
         EMAIL_FROM_DOMAIN: emailDomain,
+        EMAIL_CONFIGURATION_SET: emailConfigurationSet,
         RECIPIENTS_TABLE: recipientsTableName,
         RECIPIENTS_NAMESPACE: recipientsNamespace,
       },
@@ -429,6 +435,11 @@ export class MatchToCsvStack extends Stack {
               service: 'ses',
               resource: 'identity',
               resourceName: '*',
+            }),
+            this.formatArn({
+              service: 'ses',
+              resource: 'configuration-set',
+              resourceName: emailConfigurationSet,
             }),
           ],
           conditions: {

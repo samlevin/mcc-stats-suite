@@ -137,26 +137,59 @@ test('process email may send only from noreply at its environment email domain',
       ['ses:SendEmail', 'ses:SendRawEmail'],
       label,
     );
+    const senders = Object.values(
+      template.findResources('AWS::Lambda::Function'),
+    ).filter((resource) =>
+      /-(ProcessEmail|EmailGamertagCsvs)$/.test(
+        resource.Properties.FunctionName as string,
+      ),
+    );
+    const configurationSet = senders[0].Properties.Environment.Variables
+      .EMAIL_CONFIGURATION_SET as { Ref: string };
+    assert.deepEqual(json.Parameters[configurationSet.Ref], {
+      Type: 'AWS::SSM::Parameter::Value<String>',
+      Default: `/mcc/${environment}/match-to-csv/email-configuration-set-name`,
+    });
+    for (const sender of senders) {
+      assert.deepEqual(
+        sender.Properties.Environment.Variables.EMAIL_CONFIGURATION_SET,
+        configurationSet,
+      );
+    }
     for (const statement of sesStatements) {
-      // In the SES sandbox, SES also authorizes the send against the
-      // recipient's identity, so the grant names every identity in the
-      // stack's account and Region and limits the From address instead.
       assert.deepEqual(
         statement.Resource,
-        {
-          'Fn::Join': [
-            '',
-            [
-              'arn:',
-              { Ref: 'AWS::Partition' },
-              ':ses:',
-              { Ref: 'AWS::Region' },
-              ':',
-              { Ref: 'AWS::AccountId' },
-              ':identity/*',
+        [
+          {
+            'Fn::Join': [
+              '',
+              [
+                'arn:',
+                { Ref: 'AWS::Partition' },
+                ':ses:',
+                { Ref: 'AWS::Region' },
+                ':',
+                { Ref: 'AWS::AccountId' },
+                ':identity/*',
+              ],
             ],
-          ],
-        },
+          },
+          {
+            'Fn::Join': [
+              '',
+              [
+                'arn:',
+                { Ref: 'AWS::Partition' },
+                ':ses:',
+                { Ref: 'AWS::Region' },
+                ':',
+                { Ref: 'AWS::AccountId' },
+                ':configuration-set/',
+                configurationSet,
+              ],
+            ],
+          },
+        ],
         label,
       );
       assert.deepEqual(
