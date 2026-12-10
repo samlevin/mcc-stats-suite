@@ -42,6 +42,8 @@ The stack policy stops any update from deleting or replacing the local policies.
 
 See [Local CDK bootstrap design](../local-cdk-bootstrap-design.md) for the allowed resources, known limits, and boundary validation procedure.
 
+The local workload boundary permits `ses:SendEmail` and `ses:SendRawEmail` through dev's `mcc-replies-dev` configuration set, with a `noreply@` From restriction. Each reply Lambda's policy further limits the From address and send action. Apply `infrastructure/dev/local-cdk` with the current generated template before deploying ephemeral stacks that select this set. The dev foundation must also publish the configuration-set name before deployment. The default `CDKToolkit` stacks do not need an update for this permission.
+
 ### Change or upgrade the local bootstrap
 
 To change the local permissions, edit `scripts/local-cdk-bootstrap.mjs`. To upgrade, update `aws-cdk` in `package-lock.json`. Either way, regenerate the template and commit it:

@@ -616,13 +616,37 @@ test('runtime sends email only from a noreply address through this account and R
     `arn:aws:ses:${region}:${account}:identity/${name}`;
   const from = (address) => ({ 'ses:FromAddress': address });
   const noreply = from('noreply@example.test');
-  // In the SES sandbox, SES also checks the recipient's verified identity.
-  for (const name of ['example.test', 'player@example.test']) {
-    assert.equal(
-      allowed(runtime, 'ses:SendEmail', identity(name), noreply),
-      true,
-      name,
-    );
+  const configurationSet = (region = 'us-east-1', account = ACCOUNT) =>
+    `arn:aws:ses:${region}:${account}:configuration-set/mcc-replies-dev`;
+  for (const action of ['ses:SendEmail', 'ses:SendRawEmail']) {
+    for (const resource of [
+      identity('example.test'),
+      identity('player@example.test'),
+      configurationSet(),
+    ]) {
+      assert.equal(
+        allowed(runtime, action, resource, noreply),
+        true,
+        `${action} ${resource}`,
+      );
+    }
+    for (const resource of [
+      configurationSet('us-west-2'),
+      configurationSet('us-east-1', '111111111111'),
+    ]) {
+      assert.equal(
+        allowed(runtime, action, resource, noreply),
+        false,
+        `${action} ${resource}`,
+      );
+    }
+    for (const context of [{}, from('another@example.test')]) {
+      assert.equal(
+        allowed(runtime, action, configurationSet(), context),
+        false,
+        `${action} From restriction`,
+      );
+    }
   }
   for (const [action, resource, context, label] of [
     [
@@ -656,7 +680,6 @@ test('runtime sends email only from a noreply address through this account and R
       noreply,
       'configuration set',
     ],
-    ['ses:SendRawEmail', identity('example.test'), noreply, 'raw email'],
     ['ses:SendBulkEmail', identity('example.test'), noreply, 'bulk email'],
     [
       'ses:CreateEmailIdentity',
@@ -675,15 +698,15 @@ test('runtime sends email only from a noreply address through this account and R
       entry.Sid,
       entry.Effect,
       entry.Action,
-      resolve(entry.Resource),
+      [entry.Resource].flat().map(resolve),
       entry.Condition,
     ]),
     [
       [
         'SendNoReplyEmail',
         'Allow',
-        'ses:SendEmail',
-        identity('*'),
+        ['ses:SendEmail', 'ses:SendRawEmail'],
+        [identity('*'), configurationSet()],
         { StringLike: { 'ses:FromAddress': 'noreply@*' } },
       ],
     ],
